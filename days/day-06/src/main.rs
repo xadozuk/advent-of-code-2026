@@ -165,7 +165,7 @@ fn fill_grid(input: &ParsedInput) -> Vec<Vec<ConnectionId>> {
     remaining.remove(&grid[1][0]);
 
     while !is_grid_full(&grid) {
-        display_grid(&grid);
+        // display_grid(&grid);
 
         let (coords, neighboors, _) = find_best_candidate(&grid);
 
@@ -217,18 +217,12 @@ fn part2(input: &ParsedInput, coords: [(ConnectionId, Coord); 3], target: Connec
             if coords.iter().find(|(id, _)| *cell == *id).is_some() {
                 known_coords.insert(
                     *cell,
-                    (
-                        i32::try_from(i).unwrap() - middle,
-                        i32::try_from(j).unwrap() - middle,
-                    ),
+                    (i32::try_from(i).unwrap(), i32::try_from(j).unwrap()),
                 );
             }
 
             if *cell == target {
-                target_coords = Some((
-                    i32::try_from(i).unwrap() - middle,
-                    i32::try_from(j).unwrap() - middle,
-                ));
+                target_coords = Some((i32::try_from(i).unwrap(), i32::try_from(j).unwrap()));
             }
         }
     }
@@ -255,37 +249,48 @@ fn part2(input: &ParsedInput, coords: [(ConnectionId, Coord); 3], target: Connec
         ("diag / sym", Box::new(|a: &Coord| (-a.1, -a.0))),
     ];
 
-    for (desc, t) in transforms {
-        let deltas: Vec<(i32, i32)> = coords
-            .iter()
-            .map(|(id, coords)| {
-                let transform_coords = t(&known_coords[id]);
+    let correct_transform = transforms
+        .iter()
+        .find(|(desc, t)| {
+            let deltas: Vec<(i32, i32)> = coords
+                .iter()
+                .map(|(id, coords)| {
+                    let transform_coords =
+                        t(&(known_coords[id].0 - middle, known_coords[id].1 - middle));
 
-                (coords.0 - transform_coords.0, coords.1 - transform_coords.1)
-            })
-            .collect();
+                    (coords.0 - transform_coords.0, coords.1 - transform_coords.1)
+                })
+                .collect();
 
-        debugln!("* {} delta: {:?}", desc, deltas);
+            debugln!("* {} delta: {:?}", desc, deltas);
 
-        if all_eq(&deltas) {
-            let d = deltas[0];
-            let t_coords = t(&target_coords);
-            let origin_t_coords = (t_coords.0 + middle, t_coords.1 + middle);
+            all_eq(&deltas)
+        })
+        .unwrap();
 
-            debugln!("-> transformed coords: {:?}", t_coords);
-            debugln!("-> origin transformed coords: {:?}", origin_t_coords);
+    debugln!("! found transform: {}", correct_transform.0);
 
-            let scaled_coords = (t_coords.0 + d.0, t_coords.1 + d.1);
+    let (anchor_id, anchor_coords) = coords[0];
+    let t_known_coords = correct_transform.1(&known_coords[&anchor_id]);
 
-            debugln!("-> scaled coords: {:?}", scaled_coords);
+    let d = (
+        anchor_coords.0 - t_known_coords.0,
+        anchor_coords.1 - t_known_coords.1,
+    );
 
-            return (scaled_coords.0.to_string() + &scaled_coords.1.to_string())
-                .parse()
-                .unwrap();
-        }
-    }
+    debugln!("* vector in new space: {:?}", d);
 
-    0
+    let t_target_coords = correct_transform.1(&target_coords);
+
+    debugln!("* transformed target coord: {:?}", t_target_coords);
+
+    let scaled_target_coords = (t_target_coords.0 + d.0, t_target_coords.1 + d.1);
+
+    debugln!("! target in new space: {:?}", scaled_target_coords);
+
+    (scaled_target_coords.0.to_string() + &scaled_target_coords.1.to_string())
+        .parse()
+        .unwrap()
 }
 
 #[cfg(test)]
