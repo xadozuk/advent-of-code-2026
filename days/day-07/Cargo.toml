@@ -5,3 +5,4 @@ edition = "2024"
 
 [dependencies]
 lib = { path = "../../lib" }
+z3 = "0.25.0"

@@ -5,24 +5,24 @@ use std::{
 };
 
 use lib::{debugln, point::Point2d};
+use z3::{Solver, ast::Real};
 
 type ParsedInput = HashMap<String, Vec<Location>>;
 type Output = Coord;
-type Coord = Point2d<i32>;
+type Coord = Point2d<i64>;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum Location {
     Absolute(Coord),
     Relative(String, Coord),
     Between(String, String),
-    Projection { start: String, pivot: String },
 }
 
 fn main() {
     let input = input();
 
-    // let start = Instant::now();
-    // println!("Result (part 1): {} [{:?}]", part1(&input), start.elapsed());
+    let start = Instant::now();
+    println!("Result (part 1): {} [{:?}]", part1(&input), start.elapsed());
 
     let start = Instant::now();
     println!("Result (part 2): {} [{:?}]", part2(&input), start.elapsed());
@@ -97,14 +97,6 @@ fn solve_coord(
                     None
                 }
             }
-            Location::Projection { start, pivot } => {
-                if let Some(coord_start) = solve_coord(start, locations, &visited, depth + 1) {
-                    solve_coord(pivot, locations, &visited, depth + 1)
-                        .map(|coord_pivot| coord_start + (coord_pivot + coord_start) * 2)
-                } else {
-                    None
-                }
-            }
         };
 
         debugln!("{} └ {} -> {:?} ({:?})", " ".repeat(depth), target, r, loc);
@@ -117,59 +109,79 @@ fn solve_coord(
     None
 }
 
-fn reverse_locations(input: &ParsedInput) -> ParsedInput {
-    let mut result = HashMap::new();
-
-    for (id, locs) in input {
-        for loc in locs {
-            result
-                .entry(id.to_string())
-                .or_insert(vec![])
-                .push(loc.clone());
-
-            match loc {
-                Location::Relative(target, coord) => {
-                    result
-                        .entry(target.clone())
-                        .or_insert(vec![])
-                        .push(Location::Relative(id.to_string(), -*coord));
-                }
-                Location::Between(a, b) => {
-                    let p1 = Location::Projection {
-                        start: b.clone(),
-                        pivot: id.clone(),
-                    };
-
-                    let p2 = Location::Projection {
-                        start: a.clone(),
-                        pivot: id.clone(),
-                    };
-
-                    result.entry(a.clone()).or_insert(vec![]).push(p1);
-                    result.entry(b.clone()).or_insert(vec![]).push(p2);
-                }
-                _ => {}
-            }
-        }
-    }
-
-    result
-}
-
 fn part1(input: &ParsedInput) -> Output {
     debugln!("{:?}", input);
 
     solve_coord("SHOVEL", input, &HashSet::new(), 0).unwrap()
 }
 
-fn part2(input: &ParsedInput) -> Output {
-    let input = reverse_locations(input);
+fn x(id: &str) -> String {
+    format!("{}.x", id)
+}
 
-    for (id, locs) in &input {
-        debugln!("{} -> {:?}", id, locs);
+fn y(id: &str) -> String {
+    format!("{}.y", id)
+}
+
+fn part2(input: &ParsedInput) -> Output {
+    let solver = Solver::new();
+
+    let mut consts: HashMap<String, Real> = HashMap::new();
+
+    for (id, locs) in input {
+        consts.entry(x(id)).or_insert(Real::fresh_const(&x(id)));
+        consts.entry(y(id)).or_insert(Real::fresh_const(&y(id)));
+
+        for loc in locs {
+            match loc {
+                Location::Absolute(coord) => {
+                    solver.assert(consts[&x(id)].eq(Real::from_rational(coord.x, 1)));
+                    solver.assert(consts[&y(id)].eq(Real::from_rational(coord.y, 1)));
+                }
+                Location::Relative(target, coord) => {
+                    consts
+                        .entry(x(target))
+                        .or_insert(Real::fresh_const(&x(target)));
+                    consts
+                        .entry(y(target))
+                        .or_insert(Real::fresh_const(&y(target)));
+
+                    solver.assert(
+                        consts[&x(id)].eq(&consts[&x(target)] + Real::from_rational(coord.x, 1)),
+                    );
+                    solver.assert(
+                        consts[&y(id)].eq(&consts[&y(target)] + Real::from_rational(coord.y, 1)),
+                    );
+                }
+                Location::Between(a, b) => {
+                    consts.entry(x(a)).or_insert(Real::fresh_const(&x(a)));
+                    consts.entry(y(a)).or_insert(Real::fresh_const(&y(a)));
+                    consts.entry(x(b)).or_insert(Real::fresh_const(&x(b)));
+                    consts.entry(y(b)).or_insert(Real::fresh_const(&y(b)));
+
+                    solver.assert(
+                        consts[&x(id)]
+                            .eq((&consts[&x(a)] + &consts[&x(b)]) / Real::from_rational(2, 1)),
+                    );
+                    solver.assert(
+                        consts[&y(id)]
+                            .eq((&consts[&y(a)] + &consts[&y(b)]) / Real::from_rational(2, 1)),
+                    );
+                }
+            }
+        }
     }
 
-    solve_coord("X", &input, &HashSet::new(), 0).unwrap()
+    let solution = solver
+        .solutions([&consts[&x("X")], &consts[&y("X")]], false)
+        .take(1)
+        .next()
+        .unwrap();
+
+    Coord::from(
+        solution[0].as_rational().unwrap().0,
+        solution[1].as_rational().unwrap().0,
+    )
 }
 
 #[cfg(test)]

@@ -1,4 +1,4 @@
-use core::fmt::{self, Display};
+use core::fmt::Display;
 use std::{ops, str::FromStr};
 
 #[derive(Debug, Eq, PartialEq, Copy, Clone)]

@@ -1,7 +1,5 @@
 use core::fmt;
 
-use crate::debugln;
-
 pub trait Permutations<T> {
     fn permutations(self, k: usize) -> PermutationsIterator<T>;
 }
