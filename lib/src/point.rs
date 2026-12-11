@@ -1,7 +1,7 @@
 use core::fmt::Display;
 use std::{ops, str::FromStr};
 
-#[derive(Debug, Eq, PartialEq, Copy, Clone)]
+#[derive(Debug, Eq, PartialEq, Copy, Clone, Ord, PartialOrd, Hash)]
 pub struct Point2d<T> {
     pub x: T,
     pub y: T,
@@ -92,6 +92,12 @@ where
             x: -self.x,
             y: -self.y,
         }
+    }
+}
+
+impl<T> From<(T, T)> for Point2d<T> {
+    fn from((x, y): (T, T)) -> Self {
+        Self { x, y }
     }
 }
 
