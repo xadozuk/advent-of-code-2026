@@ -125,7 +125,9 @@ fn part1(input: &ParsedInput) -> Output {
 }
 
 fn part2(input: &ParsedInput) -> Output {
-    run_part2(input, input.len()).len() as i128
+    let ranges = run_part2(input, input.len());
+
+    ranges.into_iter().fold(0, |acc, r| acc + r.count()) as i128
 }
 
 fn merge_ranges(ranges: &[Range<i128>]) -> Vec<Range<i128>> {
@@ -153,7 +155,7 @@ fn merge_ranges(ranges: &[Range<i128>]) -> Vec<Range<i128>> {
     new_ranges
 }
 
-fn run_part2(input: &ParsedInput, nb_op: usize) -> Vec<i128> {
+fn run_part2(input: &ParsedInput, nb_op: usize) -> Vec<Range<i128>> {
     let rev_ops: Vec<Instruction> = input.iter().rev().copied().collect();
     let rev_ops_len = rev_ops.len();
 
@@ -176,12 +178,14 @@ fn run_part2(input: &ParsedInput, nb_op: usize) -> Vec<i128> {
                     values = values
                         .iter()
                         .flat_map(|range| {
-                            let lower = range.start..min(n + 1, range.end);
-                            let higher = max(n + 1, range.start - value)..(range.end - value);
+                            let not_matching = range.start..min(n + 1, range.end);
+                            let matching =
+                                max(n + 1, range.start - value)..max(n + 1, range.end - value);
 
-                            // debugln!("l: {:?}, h: {:?}", lower, higher);
+                            // debugln!("r: {:?}", range);
+                            // debugln!("nm: {:?}, m: {:?}", not_matching, matching);
 
-                            [lower, higher]
+                            [not_matching, matching]
                         })
                         .filter(|r| !r.is_empty())
                         .collect();
@@ -190,13 +194,13 @@ fn run_part2(input: &ParsedInput, nb_op: usize) -> Vec<i128> {
                     values = values
                         .iter()
                         .flat_map(|range| {
-                            let higher = max(n, range.start)..range.end;
-                            let lower = range.start - value..min(n, range.end - value);
+                            let not_matching = max(n, range.start)..range.end;
+                            let matching = min(n, range.start - value)..min(n, range.end - value);
 
-                            // debugln!("r -> {:?}", range);
-                            // debugln!("l: {:?}, h: {:?}", lower, higher);
+                            // debugln!("r: {:?}", range);
+                            // debugln!("nm: {:?}, m: {:?}", not_matching, matching);
 
-                            [lower, higher]
+                            [not_matching, matching]
                         })
                         .filter(|r| !r.is_empty())
                         .collect();
@@ -217,13 +221,14 @@ fn run_part2(input: &ParsedInput, nb_op: usize) -> Vec<i128> {
                     values = values
                         .iter()
                         .flat_map(|range| {
-                            let lower = range.start..min(n, range.end);
-                            let higher = max(n, value - range.end) + 1..(value - range.start) + 1;
+                            let not_matching = range.start..min(n + 1, range.end);
+                            let matching =
+                                max(n, value - range.end) + 1..max(n, value - range.start) + 1;
 
-                            // debugln!("r -> {:?}", range);
-                            // debugln!("l: {:?}, h: {:?}", lower, higher);
+                            // debugln!("r: {:?}", range);
+                            // debugln!("nm: {:?}, m: {:?}", not_matching, matching);
 
-                            [lower, higher]
+                            [not_matching, matching]
                         })
                         .filter(|r| !r.is_empty())
                         .collect();
@@ -232,13 +237,14 @@ fn run_part2(input: &ParsedInput, nb_op: usize) -> Vec<i128> {
                     values = values
                         .iter()
                         .flat_map(|range| {
-                            let higher = max(n, range.start)..range.end;
-                            let lower = value - range.end + 1..min(n, value - range.start) + 1;
+                            let not_matching = max(n, range.start)..range.end;
+                            let matching =
+                                min(n, value - range.end) + 1..min(n, value - range.start) + 1;
 
-                            debugln!("r -> {:?}", range);
-                            debugln!("l: {:?}, h: {:?}", lower, higher);
+                            // debugln!("r: {:?}", range);
+                            // debugln!("nm: {:?}, m: {:?}", not_matching, matching);
 
-                            [lower, higher]
+                            [not_matching, matching]
                         })
                         .filter(|r| !r.is_empty())
                         .collect();
@@ -261,17 +267,9 @@ fn run_part2(input: &ParsedInput, nb_op: usize) -> Vec<i128> {
         debugln!("after merge: {:?}", values);
     }
 
-    let concrete_values: HashSet<i128> = values
-        .iter()
-        .flat_map(|r| r.clone().collect::<Vec<i128>>())
-        .collect();
+    println!("Before sort");
 
-    let mut sorted_values: Vec<i128> = concrete_values.iter().copied().collect();
-    sorted_values.sort();
-
-    debugln!("Final values: {:?}", sorted_values);
-
-    sorted_values
+    values
 }
 
 #[cfg(test)]
@@ -329,10 +327,15 @@ acc = acc + -359
                     (n, r)
                 })
                 .filter(|(_, r)| *r == 2026)
-                .map(|(n, r)| n)
+                .map(|(n, _)| n)
                 .collect();
 
-            let values = run_part2(&input, take);
+            let ranges = run_part2(&input, take);
+            let mut values: Vec<i128> = ranges
+                .into_iter()
+                .flat_map(|r| r.collect::<Vec<i128>>())
+                .collect();
+            values.sort();
 
             debugln!("Act: {:?}", values);
             debugln!("Exp: {:?}", good_values);
