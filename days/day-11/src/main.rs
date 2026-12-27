@@ -1,6 +1,12 @@
-use std::{collections::HashSet, fs, time::Instant};
+use std::{
+    cmp::{max, min},
+    collections::HashSet,
+    fs,
+    ops::{Range, Sub},
+    time::Instant,
+};
 
-use lib::debugln;
+use lib::{debug, debugln};
 
 use crate::{
     Condition::{GreaterThan, LessThan},
@@ -76,6 +82,9 @@ fn run(ops: &ParsedInput, start: i128, start_op: usize) -> Output {
     let mut acc = start;
 
     for op in ops.iter().skip(start_op) {
+        // debugln!("{:?}", op);
+        // debug!("{}", acc);
+
         match op {
             AccPlus(value, cond) => {
                 if let Some(LessThan(n)) = cond
@@ -104,6 +113,8 @@ fn run(ops: &ParsedInput, start: i128, start_op: usize) -> Output {
                 }
             }
         }
+
+        // debugln!(" -> {}", acc);
     }
 
     acc
@@ -114,88 +125,153 @@ fn part1(input: &ParsedInput) -> Output {
 }
 
 fn part2(input: &ParsedInput) -> Output {
+    run_part2(input, input.len()).len() as i128
+}
+
+fn merge_ranges(ranges: &[Range<i128>]) -> Vec<Range<i128>> {
+    let mut ranges = ranges.to_vec();
+    let mut new_ranges: Vec<Range<i128>> = vec![];
+
+    ranges.sort_by_key(|r| r.start);
+
+    for r in ranges {
+        if r.is_empty() {
+            continue;
+        }
+
+        let last = new_ranges.last_mut();
+
+        if let Some(last) = last
+            && r.start <= last.end
+        {
+            *last = last.start..max(r.end, last.end);
+        } else {
+            new_ranges.push(r.clone());
+        }
+    }
+
+    new_ranges
+}
+
+fn run_part2(input: &ParsedInput, nb_op: usize) -> Vec<i128> {
     let rev_ops: Vec<Instruction> = input.iter().rev().copied().collect();
     let rev_ops_len = rev_ops.len();
 
-    let mut values: HashSet<i128> = HashSet::new();
+    let mut values: Vec<Range<i128>> = vec![2026..2027];
 
-    // TODO: not optimized enough, need to store ranges
-    values.insert(2026);
-
-    for (i, op) in rev_ops.into_iter().enumerate() {
-        debugln!(
+    for (i, op) in rev_ops.into_iter().take(nb_op).enumerate() {
+        println!(
             "Progress: {}/{}, values count: {}",
             i,
             rev_ops_len,
             values.len()
         );
-        // debugln!("{:?}", values);
+        debugln!("{:?}", values);
+        debugln!("{:?}", op);
 
         match op {
+            // acc = acc + X
             AccPlus(value, cond) => match cond {
                 Some(GreaterThan(n)) => {
-                    let direct_values: Vec<i128> = values.iter().map(|acc| acc - value).collect();
-                    let not_matched_values: Vec<i128> =
-                        values.iter().filter(|acc| **acc <= n).copied().collect();
+                    values = values
+                        .iter()
+                        .flat_map(|range| {
+                            let lower = range.start..min(n + 1, range.end);
+                            let higher = max(n + 1, range.start - value)..(range.end - value);
 
-                    values = direct_values
-                        .into_iter()
-                        .chain(not_matched_values)
+                            // debugln!("l: {:?}, h: {:?}", lower, higher);
+
+                            [lower, higher]
+                        })
+                        .filter(|r| !r.is_empty())
                         .collect();
                 }
                 Some(LessThan(n)) => {
-                    let direct_values: Vec<i128> = values.iter().map(|acc| acc - value).collect();
-                    let not_matched_values: Vec<i128> =
-                        values.iter().filter(|acc| **acc >= n).copied().collect();
+                    values = values
+                        .iter()
+                        .flat_map(|range| {
+                            let higher = max(n, range.start)..range.end;
+                            let lower = range.start - value..min(n, range.end - value);
 
-                    values = direct_values
-                        .into_iter()
-                        .chain(not_matched_values)
+                            // debugln!("r -> {:?}", range);
+                            // debugln!("l: {:?}, h: {:?}", lower, higher);
+
+                            [lower, higher]
+                        })
+                        .filter(|r| !r.is_empty())
                         .collect();
                 }
                 None => {
-                    values = values.iter().map(|acc| acc - value).collect();
+                    values = values
+                        .iter()
+                        .map(|acc| Range {
+                            start: acc.start - value,
+                            end: acc.end - value,
+                        })
+                        .collect();
                 }
             },
-
+            // acc = X - acc
             MinusAcc(value, cond) => match cond {
                 Some(GreaterThan(n)) => {
-                    let direct_values: Vec<i128> = values.iter().map(|acc| value - acc).collect();
-                    let not_matched_values: Vec<i128> =
-                        values.iter().filter(|acc| **acc <= n).copied().collect();
+                    values = values
+                        .iter()
+                        .flat_map(|range| {
+                            let lower = range.start..min(n, range.end);
+                            let higher = max(n, value - range.end) + 1..(value - range.start) + 1;
 
-                    values = direct_values
-                        .into_iter()
-                        .chain(not_matched_values)
+                            // debugln!("r -> {:?}", range);
+                            // debugln!("l: {:?}, h: {:?}", lower, higher);
+
+                            [lower, higher]
+                        })
+                        .filter(|r| !r.is_empty())
                         .collect();
                 }
                 Some(LessThan(n)) => {
-                    let direct_values: Vec<i128> = values.iter().map(|acc| value - acc).collect();
-                    let not_matched_values: Vec<i128> =
-                        values.iter().filter(|acc| **acc >= n).copied().collect();
+                    values = values
+                        .iter()
+                        .flat_map(|range| {
+                            let higher = max(n, range.start)..range.end;
+                            let lower = value - range.end + 1..min(n, value - range.start) + 1;
 
-                    values = direct_values
-                        .into_iter()
-                        .chain(not_matched_values)
+                            debugln!("r -> {:?}", range);
+                            debugln!("l: {:?}, h: {:?}", lower, higher);
+
+                            [lower, higher]
+                        })
+                        .filter(|r| !r.is_empty())
                         .collect();
                 }
                 None => {
-                    values = values.iter().map(|acc| value - acc).collect();
+                    values = values
+                        .iter()
+                        .map(|acc| Range {
+                            start: value - acc.end + 1,
+                            end: value - acc.start + 1,
+                        })
+                        .collect();
                 }
             },
         }
+        debugln!("before merge: {:?}", values);
 
-        // prune early
-        values = values
-            .iter()
-            .filter(|start| run(input, **start, rev_ops_len - i - 1) == 2026)
-            .copied()
-            .collect();
+        values = merge_ranges(&values);
+
+        debugln!("after merge: {:?}", values);
     }
 
-    debugln!("Final values: {:?}", values);
+    let concrete_values: HashSet<i128> = values
+        .iter()
+        .flat_map(|r| r.clone().collect::<Vec<i128>>())
+        .collect();
 
-    values.len().try_into().unwrap()
+    let mut sorted_values: Vec<i128> = concrete_values.iter().copied().collect();
+    sorted_values.sort();
+
+    debugln!("Final values: {:?}", sorted_values);
+
+    sorted_values
 }
 
 #[cfg(test)]
@@ -229,6 +305,39 @@ acc = acc + -359
 
     #[test]
     fn test_part2() {
-        assert_eq!(part2(&input()), 40);
+        let input = input();
+        assert_eq!(part2(&input), 40);
+    }
+
+    #[test]
+    fn test_int_op1() {
+        let input = input();
+
+        for take in 1..input.len() {
+            debugln!("===");
+            let skip = input.len() - take;
+
+            debugln!("take rev: {}, skip: {}", take, skip);
+
+            input.iter().skip(skip).for_each(|op| debugln!("{:?}", op));
+            debugln!("---");
+
+            let good_values: Vec<i128> = (0..4000)
+                .map(|n| {
+                    let r = run(&input, n, skip);
+                    // debugln!("{} -> {}", n, r);
+                    (n, r)
+                })
+                .filter(|(_, r)| *r == 2026)
+                .map(|(n, r)| n)
+                .collect();
+
+            let values = run_part2(&input, take);
+
+            debugln!("Act: {:?}", values);
+            debugln!("Exp: {:?}", good_values);
+
+            assert_eq!(values, good_values);
+        }
     }
 }
